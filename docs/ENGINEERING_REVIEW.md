@@ -19,15 +19,15 @@ Upstream work on transient DMM readings changes which packets contribute to stat
 
 - **Scope cache.** The 15,416-byte column cache previously had an initialized flash copy because its empty viewport contained a nonzero field. An optional viewport expresses whether the cache has a key. The linker now places the entire cache in DTCM `.bss`. On the ZT706S its size is still 15,416 bytes.
 - **FFT.** The Blackman window starts its peak search at bin three. The old expression formed a pointer three positions past the beginning of a two-element array before subtracting one. The revised expression forms the valid end iterator directly.
-- **DMM trend.** The absolute slot number now follows the 64-bit instrument clock. The redraw computes the visible ring window once and reuses it for both passes over the 240 columns. Tests cover the previous 32-bit boundary, ring expiry, HOLD marks and changing span.
-- **Generator timing.** The search now considers a prescaler whose ideal reload falls just beyond the 16-bit register. It stops after exchanging the two divisor factors can only repeat or worsen candidates. In a host benchmark of 300 fractional requests at a 200 MHz timer clock, the median of three runs fell from 3.00 s to 0.019 s with the same checksum of selected registers. The benchmark used GCC 13.3 with `-Os` and requests from 5.0113 to 8.39 Hz.
+- **DMM trend.** The absolute slot number now follows the 64-bit instrument clock. The redraw computes the visible ring window once and reuses it for both passes over the 240 columns. Tests cover the previous 32-bit boundary, ring expiry, HOLD marks, changing span and averaging extreme finite float values without overflow.
+- **Generator timing.** The search now considers a prescaler whose ideal reload falls just beyond the 16-bit register. It stops after exchanging the two divisor factors can only repeat or worsen candidates. In a host benchmark of 300 fractional requests at a 200 MHz timer clock, the median of three runs fell from 2.782 s to 0.0187 s with the same checksum of selected registers. The C++17 benchmark used GCC 13.3 with `-Os` and requests from 5.0113 to 8.39 Hz.
 - **C runtime heap.** Both STM32 images now use linker-defined allocation bounds. Newlib reports `ENOMEM` when a request would pass the end of SRAM4 in the application or enter the reserved 96 KiB stack in recovery. Failed requests preserve the previous break. LVGL continues to use its separate 60 KiB arena.
 - **Storage and updates.** A read entirely within a dirty erase block uses its newer RAM contents. Host writes replacing a full 4 KiB block skip the preliminary read used to preserve untouched bytes. NOR verification still runs. Legacy image validation skips the second streaming CRC used only by bundled images.
 - **Companion file transfer.** The HTTP worker now waits for a UART reply, portal shutdown or the existing timeout on a static semaphore. This removes the 10 ms polling wakeup while a request is pending. The companion application spends 80 additional bytes of static RAM on the change.
 
-The STM32 firmware and host targets select C++23 for C++ translation units with the existing Arm GCC 12.3 toolchain on device. C dependencies retain their own language mode. The companion's ESP-IDF build already selects GNU C++23. The STM32 builds keep size optimization, LTO, disabled exceptions and disabled RTTI.
+The contributing wiki requires C++17. The STM32 firmware, native tests, UI screen harness and project-owned ESP32-C3 sources build in C++17 mode. ESP-IDF builds its own components with its SDK defaults. The STM32 targets use the pinned Arm GCC 12.3 toolchain with size optimization, LTO and disabled exceptions, RTTI and thread-safe statics. [Upstream contributing requirements](https://github.com/bve/OpenOSC/wiki/Contributing)
 
-The JSF AV C++ review used Rev C as advisory guidance. Rules 203 and 204 informed the arithmetic and volatile side-effect changes. Rules 206 and 208 informed the allocation and exception review. OpenOSC uses placement construction in fixed memory, a bounded LVGL heap, compiler-specific sections, MMIO and assembly. Formal compliance would require a rule-by-rule assessment, documented deviations and target verification.
+The JSF AV C++ review used Rev C as advisory guidance. Rules 203 and 204 informed the review of arithmetic and register side effects. Rules 206 and 208 informed the allocation and exception review. OpenOSC uses placement construction in fixed memory, a bounded LVGL heap, compiler-specific sections, MMIO and assembly. Formal compliance would require a rule-by-rule assessment, documented deviations and target verification.
 
 ## Linked footprint
 
@@ -35,8 +35,8 @@ PlatformIO reports the following byte counts. Its STM32 RAM figure covers ordina
 
 | Image | Flash before | Flash after | RAM before | RAM after |
 | --- | ---: | ---: | ---: | ---: |
-| ZT706S application | 1,348,480 | 1,333,520 | 79,524 | 79,524 |
-| ZT703S application | 1,360,704 | 1,345,816 | 79,124 | 79,124 |
+| ZT706S application | 1,348,480 | 1,333,392 | 79,524 | 79,524 |
+| ZT703S application | 1,360,704 | 1,345,672 | 79,124 | 79,124 |
 | Each STM32 recovery | 85,536 | 85,640 | 9,100 | 9,096 |
 | ESP32-C3 companion | 1,251,350 | 1,251,404 | 51,212 | 51,292 |
 | ESP32-C3 web recovery | 774,738 | 774,738 | 30,172 | 30,172 |
@@ -45,7 +45,13 @@ On ZT706S the linker leaves 50,264 bytes between the end of BSS and the stack to
 
 ## Verification and open findings
 
-The four STM32 images and both public ESP32-C3 images built. All seven release assets passed SHA-256 verification. All 130 native test cases and 39 Python tests passed. The screen suite passed under AddressSanitizer, LeakSanitizer and UndefinedBehaviorSanitizer in English, Chinese, Russian and Spanish. Board configuration, translations and localized font coverage passed their consistency checks. Additional host harnesses exercised NOR cache ownership and failed flush retries, mailbox replies, stale responses, timeout and shutdown, and heap growth and shrinkage at both bounds and at the extremes of `ptrdiff_t`.
+The four STM32 images and both public ESP32-C3 images built. All seven release assets passed SHA-256 verification. All 131 native test cases and 39 Python tests passed. The screen suite passed under AddressSanitizer, LeakSanitizer and UndefinedBehaviorSanitizer in English, Chinese, Russian and Spanish. Board configuration, translations and localized font coverage passed their consistency checks. Additional host harnesses exercised NOR cache ownership and failed flush retries, mailbox replies, stale responses, timeout and shutdown, and heap growth and shrinkage at both bounds and at the extremes of `ptrdiff_t`.
 
 - **USB command loss remains open.** A CDC DTR transition can rearm a ready OUT buffer, and session synchronization resets the parser. That provides a code path consistent with the reported lost mode command. A transport fix needs to preserve completed commands and isolate partial commands and replies across sessions. The upstream reproduction used a ZT703S. [USB issue 177](https://github.com/bve/OpenOSC/issues/177)
 - **Bench validation is outstanding.** No handheld was available during this review. ZT706S trigger stability, generator output and acknowledgments, USB close/reopen behavior, installed-image boot, NOR power-loss behavior and battery current remain unmeasured. Host timings establish an algorithmic improvement. A power comparison needs the same clock profile, brightness, acquisition settings and companion state on the device.
+
+## Upstream disposition
+
+The maintainer closed PR #231. The scope cache and FFT fix and the timer planner appear on upstream `main` as separate commits. The wiki asks contributors to discuss larger changes in an issue first and to submit one focused change per pull request. This report describes the original v0.22.10 baseline and the corrected C++17 fork branch. [PR #231](https://github.com/bve/OpenOSC/pull/231) · [Upstream scope commit](https://github.com/bve/OpenOSC/commit/4b97403fa50e46b92d7e6c7d0549fbcf9d562a06) · [Upstream timer commit](https://github.com/bve/OpenOSC/commit/11191591618b5a50b6072a22e2d455b102ae3527)
+
+A contributor tested individual changes on a ZT703S. The scope cache built on their fork reduced the packaged image by 15,388 bytes. They checked scope drawing, Blackman FFT readout, generator output, trend span changes with flat readings, and valid and corrupted update uploads. Their DMM test used a local replacement for the original `std::midpoint` call. The complete corrected branch and the ZT706S still need bench validation. [ZT703S scope report](https://github.com/bve/OpenOSC/pull/231#issuecomment-7279910429) · [ZT703S follow-up](https://github.com/bve/OpenOSC/pull/231#issuecomment-7281527365)

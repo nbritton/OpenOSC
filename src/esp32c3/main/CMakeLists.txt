@@ -21,4 +21,10 @@ else()
         target_compile_definitions(${COMPONENT_LIB} PRIVATE OPENOSC_PANEL_BUNDLE=1)
     endif()
 endif()
-target_compile_features(${COMPONENT_LIB} PRIVATE cxx_std_17)
+# PlatformIO sorts the component's flags. Replace the SDK dialect for this component
+# so both CMake and PlatformIO pass a single language standard to the compiler.
+idf_build_get_property(sdk_cxx CXX_COMPILE_OPTIONS GENERATOR_EXPRESSION)
+get_target_property(options ${COMPONENT_LIB} COMPILE_OPTIONS)
+string(REPLACE "${sdk_cxx}" "$<FILTER:${sdk_cxx},EXCLUDE,^-std=>" options "${options}")
+set_property(TARGET ${COMPONENT_LIB} PROPERTY COMPILE_OPTIONS "${options}")
+target_compile_options(${COMPONENT_LIB} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17>")

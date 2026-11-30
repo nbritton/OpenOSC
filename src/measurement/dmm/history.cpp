@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
-#include <numeric>
 
 namespace openosc::dmm {
 void History::merge(Column &into, const Column &from) {
@@ -47,7 +46,11 @@ bool History::span(unsigned index) {
         // its middle over that time (thin, not a band; no slope drawn between readings never taken).
         // Its part older than the new window is dropped. Coarser: the envelopes merge.
         Column level = column;
-        if (after < before) level.minimum = level.maximum = std::midpoint(column.minimum, column.maximum);
+        if (after < before) {
+            // Widen before adding so finite float endpoints cannot overflow.
+            const float middle = static_cast<float>((static_cast<double>(column.minimum) + column.maximum) * 0.5);
+            level.minimum = level.maximum = middle;
+        }
         // Both grids have Columns slots per span. Map their boundaries directly so a
         // fractional microsecond cannot introduce a sample in the preceding slot.
         uint64_t from = old * before / after, to = ((old + 1) * before - 1) / after;

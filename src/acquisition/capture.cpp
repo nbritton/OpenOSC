@@ -284,18 +284,17 @@ void CaptureDma::interrupt(unsigned bank) {
         return;
     if (rolling_ || gated_) {
         const bool inTime=cycleGuard_.observe(bank,DWT->CYCCNT);
-        if (inTime) cycles_[bank] = cycles_[bank] + 1;
-        if (!inTime || !advanceSegment(bank, cycles_[bank])) {
+        if (!inTime || !advanceSegment(bank,++cycles_[bank])) {
             captureFault(1U << 21 | bank << 8 | (inTime ? 2U : 1U) | uint32_t(cycles_[bank] & 0xff) << 12);
             abandon(DataStatus::Overflow); return;
         }
-        if (rolling_ && !bank) completed_ = completed_ + 1;
+        if (rolling_ && !bank) ++completed_;
         return;
     }
     complete_ |= 1U << bank;
     if (complete_ != 15)
         return;
-    completed_ = completed_ + 1;
+    ++completed_;
     if (!quiesce(false))
         return;
     const uint16_t *banks[4] = {buffer_.lanes[0], buffer_.lanes[1], buffer_.lanes[2], buffer_.lanes[3]};

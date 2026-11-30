@@ -1,4 +1,5 @@
 #include "openosc/measurement/dmm/session.hpp"
+#include <limits>
 #include <unity.h>
 
 using openosc::dmm::History;
@@ -62,10 +63,27 @@ void test_rebin_preserves_gaps_and_combines_extrema() {
     TEST_ASSERT_EQUAL_FLOAT(6, level->maximum);
 }
 
+void test_refining_extreme_float_envelopes_keeps_the_midpoint() {
+    History history;
+    const float limit = std::numeric_limits<float>::max();
+    history.push(limit, 0);
+    history.span(0);
+    const auto *positive = history.window(0).column(History::Columns - 1);
+    TEST_ASSERT_NOT_NULL(positive);
+    TEST_ASSERT_TRUE(positive->minimum == limit && positive->maximum == limit);
+    history.span(1);
+    history.push(-limit, 0);
+    history.span(0);
+    const auto *balanced = history.window(0).column(History::Columns - 1);
+    TEST_ASSERT_NOT_NULL(balanced);
+    TEST_ASSERT_TRUE(balanced->minimum == 0 && balanced->maximum == 0);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_view_scrolls_and_expires);
     RUN_TEST(test_slot_rollover_preserves_readings_and_hold_marks);
     RUN_TEST(test_rebin_preserves_gaps_and_combines_extrema);
+    RUN_TEST(test_refining_extreme_float_envelopes_keeps_the_midpoint);
     return UNITY_END();
 }

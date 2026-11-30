@@ -63,8 +63,7 @@ bool UartDma::start() {
     written_ = 0;
     read_ = 0;
     received_ = 0;
-    overflows_ = 0;
-    errors_ = 0;
+    errors_ = overflows_ = 0;
     active_ = this;
     Interrupts::attach(UART5_IRQn, uartInterrupt);
     Interrupts::attach(DMA1_Stream4_IRQn, dmaInterrupt);
@@ -113,7 +112,7 @@ void UartDma::receive() {
         const uint32_t written = written_.load(std::memory_order_relaxed),
                        read = read_.load(std::memory_order_acquire);
         if (written - read >= sizeof queue_) {
-            overflows_ = overflows_ + 1;
+            ++overflows_;
             continue;
         }
         queue_[written & 255] = byte;
@@ -148,7 +147,7 @@ void UartDma::service(uint32_t now) {
 void UartDma::interrupt() {
     const uint32_t status = UART5->ISR;
     if (status & (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE)) {
-        errors_ = errors_ + 1;
+        ++errors_;
         UART5->ICR = USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NECF;
     }
     if (status & USART_ISR_IDLE) {
@@ -156,9 +155,7 @@ void UartDma::interrupt() {
         receive();
     }
     if ((UART5->CR1 & USART_CR1_TXEIE_TXFNFIE) && (status & USART_ISR_TXE_TXFNF)) {
-        const auto index = transmitted_;
-        transmitted_ = index + 1;
-        UART5->TDR = tx_[index];
+        UART5->TDR = tx_[transmitted_++];
         if (transmitted_ == 2) {
             UART5->CR1 &= ~USART_CR1_TXEIE_TXFNFIE;
             UART5->CR1 |= USART_CR1_TCIE;
@@ -188,7 +185,7 @@ void UartDma::dmaInterrupt() {
     const uint32_t flags = DMA1->HISR;
     DMA1->HIFCR = 0x3d;
     if (flags & (Fifo | DirectMode | Transfer)) {
-        active_->errors_ = active_->errors_ + 1;
+        ++active_->errors_;
         if ((flags & Transfer) || !(DMA1_Stream4->CR & DMA_SxCR_EN)) {
             active_->status_ = DataStatus::HardwareError;
             return;

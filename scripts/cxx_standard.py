@@ -2,4 +2,4 @@
 
 Import("env")
 
-env.Append(CXXFLAGS=["-std=gnu++23"])
+env.Append(CXXFLAGS=["-std=gnu++17"])
